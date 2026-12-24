@@ -1,0 +1,25 @@
+CREATE TABLE users (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+
+    name VARCHAR(100) NOT NULL,
+
+    username VARCHAR(50) NOT NULL,
+
+    email VARCHAR(255) NOT NULL,
+
+    password VARCHAR(255) NOT NULL,
+
+    bio VARCHAR(500) NULL,
+
+    profile_image VARCHAR(500) NULL,
+
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ON UPDATE CURRENT_TIMESTAMP,
+
+    CONSTRAINT uq_users_username UNIQUE (username),
+
+    CONSTRAINT uq_users_email UNIQUE (email)
+
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

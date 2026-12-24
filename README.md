@@ -1,386 +1,262 @@
-# Connectly — Authentication
+# Connectly
 
-Backend authentication module for **Connectly**, built with Node.js, Express.js, MySQL, bcrypt, and JSON Web Token (JWT).
+Connectly is a social media web application where users can create profiles, publish posts, interact with other users, follow accounts, and browse a chronological feed.
 
-This phase establishes the authentication foundation of the application by implementing user registration, secure password handling, login, JWT-based authentication, and protected API routes.
+## Features
 
----
+The initial release (MVP) includes:
 
-## 🚧 Status
+- **Authentication:** registration, login, logout, password hashing, JWT authentication, and protected API routes.
+- **User profiles:** view and edit profiles, add a bio, upload or remove a profile picture, and view other users' profiles and posts.
+- **Posts:** create posts with captions and images, and edit or delete posts owned by the authenticated user.
+- **Engagement:** like/unlike posts and add comments.
+- **Follow system:** follow and unfollow users.
+- **Home feed:** display posts from followed users in reverse chronological order.
+- **Search:** search for users, posts, and hashtags.
+- **Notifications:** notify users about likes on their posts, new followers, and comments on their posts.
+- **Saved posts:** save posts, view saved posts, and remove posts from the saved list. Saved posts are private to the user who saved them.
 
-**Phase 4 — Authentication**
+### Out of scope for the initial release
 
-Currently focused on building and testing the backend authentication system.
+- Infinite scrolling and pagination.
+- Dark mode.
+- Advanced hashtag features beyond basic hashtag search.
+- Image optimization beyond the initial upload and storage flow.
+- Real-time notifications.
 
----
+Saved Posts is included in the MVP, although it appeared in the original Post-MVP list.
 
-## 🛠️ Tech Stack
+## Technology stack
 
-* **Node.js** — Backend runtime
-* **Express.js** — REST API framework
-* **MySQL** — Relational database
-* **bcrypt** — Password hashing
-* **JWT** — Token-based authentication
-* **Git & GitHub** — Version control
+| Layer | Technology | Responsibility |
+|---|---|---|
+| Frontend | React, JavaScript, HTML, CSS | User interface and client-side interactions |
+| Frontend tooling | Vite | Development server and build tooling |
+| Backend | Node.js, Express | REST API and application logic |
+| Database | MySQL, `mysql2` | Relational data storage and SQL queries |
+| Authentication | `jsonwebtoken`, `bcrypt` | JWT creation/verification and password hashing |
+| Cookies | Express cookie methods, `cookie-parser` | Set, read, and clear the authentication cookie |
+| Request handling | `cors`, `dotenv`, `multer` | Cross-origin configuration, environment variables, and multipart uploads |
+| Image storage | Cloudinary | Profile image storage and delivery |
 
----
-
-## ✨ Features
-
-### User Registration
-
-* Input validation
-* Email and username uniqueness checks
-* Password hashing with bcrypt
-* User persistence in MySQL
-
-### User Login
-
-* Credential validation
-* Password verification using bcrypt
-* JWT generation
-* Authentication response
-
-### Protected Routes
-
-* JWT-based request authentication
-* Authentication middleware
-* Authenticated user identification
-* Unauthorized request handling
-
----
-
-## 🏗️ Authentication Architecture
-
-### Registration
+## Architecture
 
 ```text
-Client
-  ↓
-POST /api/v1/auth/register
-  ↓
-Validate Input
-  ↓
-Check Existing User
-  ↓
-Hash Password
-  ↓
-MySQL
-  ↓
-Registration Response
+React client
+    |  HTTP requests (credentials included)
+    v
+Node.js / Express REST API
+    |                      \
+    | SQL queries           \ image upload and deletion
+    v                        v
+MySQL                   Cloudinary
 ```
 
-### Login
+The backend is organized into routes, middleware, controllers, services, configuration, and utility modules. Routes map URLs to handlers; middleware handles concerns such as authentication and uploads; controllers handle HTTP requests and responses; services contain database and application operations.
+
+## Authentication
+
+Connectly uses JWT authentication through an **HttpOnly cookie**:
+
+1. The backend validates login credentials and compares the submitted password with the stored bcrypt hash.
+2. On successful login, the backend signs a JWT and sets it in the `connectly_token` HttpOnly cookie.
+3. The JWT is not returned in the JSON response and is not stored in browser `localStorage`.
+4. The browser sends the cookie with eligible credentialed API requests.
+5. Authentication middleware verifies the JWT and sets `req.user.userId` for protected handlers.
+6. Logout clears the authentication cookie.
+
+For cross-origin development, the API must allow the exact frontend origin with credentialed CORS, and frontend requests must use `credentials: "include"` (or Axios `withCredentials: true`). Credentialed CORS must not use a wildcard origin.
+
+Before production, use HTTPS, secure cookies, protected environment secrets, and appropriate CSRF protection for state-changing requests. CORS and `SameSite` settings alone are not a complete CSRF defence.
+
+## Data model
+
+The planned relational schema uses these tables:
+
+| Table | Purpose |
+|---|---|
+| `users` | Account credentials and profile details |
+| `posts` | Posts created by users |
+| `likes` | User-to-post like relationships |
+| `comments` | Comments on posts |
+| `followers` | Follow relationships between users |
+| `hashtags` | Unique hashtag terms |
+| `post_hashtags` | Post-to-hashtag relationships |
+| `notifications` | Like, follow, and comment notifications |
+| `saved_posts` | User-to-post saved relationships |
+
+Important constraints include unique email and username values, unique user/post pairs for likes and saved posts, unique follower/following pairs, and prevention of self-following. Foreign keys maintain relationships between records. Schema changes should be recorded as SQL migrations and applied to the target database.
+
+## API overview
+
+The API is versioned under `/api/v1`.
+
+| Method | Endpoint | Access | Purpose |
+|---|---|---|---|
+| `POST` | `/auth/register` | Public | Register an account |
+| `POST` | `/auth/login` | Public | Authenticate and set the JWT cookie |
+| `POST` | `/auth/logout` | Public | Clear the authentication cookie |
+| `GET` | `/users/me` | Authenticated | Get the current user's profile |
+| `GET` | `/users/:username` | Public | Get a public profile |
+| `PATCH` | `/users/me` | Authenticated | Update the current user's profile |
+| `POST` | `/users/me/profile-picture` | Authenticated | Upload or replace a profile picture (`multipart/form-data`, field `profileImage`) |
+| `DELETE` | `/users/me/profile-picture` | Authenticated | Remove the profile picture |
+
+The remaining MVP endpoints for posts, likes, comments, follows, feed, search, notifications, and saved posts are added as those features are implemented. The route table above describes the authentication and profile API contract; check the source code for the current implementation state.
+
+## Repository structure
+
+The repository contains the frontend and backend in one project:
 
 ```text
-Client
-  ↓
-POST /api/v1/auth/login
-  ↓
-Find User
-  ↓
-Verify Password
-  ↓
-Generate JWT
-  ↓
-Authentication Response
-```
-
-### Protected Requests
-
-```text
-Client Request
-  ↓
-Authorization: Bearer <JWT>
-  ↓
-Authentication Middleware
-  ↓
-Verify JWT
-  ↓
-Identify User
-  ↓
-Protected Controller
-  ↓
-Response
-```
-
----
-
-## 🔌 API Endpoints
-
-| Method | Endpoint                | Description                | Auth         |
-| ------ | ----------------------- | -------------------------- | ------------ |
-| `POST` | `/api/v1/auth/register` | Register a new user        | Public       |
-| `POST` | `/api/v1/auth/login`    | Authenticate a user        | Public       |
-| `GET`  | `/api/v1/users/me`      | Get the authenticated user | JWT Required |
-
-### Authorization
-
-Protected endpoints expect a JWT in the request header:
-
-```http
-Authorization: Bearer <JWT>
-```
-
-Requests with missing, malformed, invalid, or expired tokens are rejected.
-
----
-
-## 🔒 Security
-
-The authentication system follows several security practices:
-
-* Passwords are hashed using **bcrypt** before database storage.
-* Plain-text passwords are never stored.
-* Password hashes are not returned in API responses.
-* JWT secrets are stored in environment variables.
-* Protected routes require a valid JWT.
-* Authenticated user identity is derived from the verified JWT.
-* SQL queries use parameterized values.
-* `.env` is excluded from version control.
-
-### Password Handling
-
-```text
-Registration
-    ↓
-Plain Password
-    ↓
-bcrypt
-    ↓
-Password Hash
-    ↓
-MySQL
-```
-
-During login, the supplied password is verified against the stored bcrypt hash rather than being decrypted.
-
----
-
-## 🗄️ Database
-
-MySQL is used for persistent authentication data.
-
-The authentication module uses the `users` table to:
-
-* Create user accounts
-* Check existing email addresses
-* Check existing usernames
-* Store password hashes
-* Retrieve users during login
-* Identify authenticated users
-
----
-
-## 📁 Project Structure
-
-```text
-Connectly/
-│
-├── server/
+connectly/
+├── README.md
+├── .gitignore
+├── client/
+│   ├── public/
 │   ├── src/
-│   │   ├── config/
-│   │   │   └── db.js
-│   │   │
-│   │   ├── controllers/
-│   │   │   ├── authController.js
-│   │   │   └── userController.js
-│   │   │
-│   │   ├── middleware/
-│   │   │   ├── authMiddleware.js
-│   │   │   ├── errorMiddleware.js
-│   │   │   └── notFoundMiddleware.js
-│   │   │
-│   │   ├── routes/
-│   │   │   ├── authRoutes.js
-│   │   │   └── userRoutes.js
-│   │   │
-│   │   ├── services/
-│   │   │   └── authService.js
-│   │   │
-│   │   ├── utils/
-│   │   │   └── jwt.js
-│   │   │
-│   │   ├── app.js
-│   │   └── server.js
-│   │
-│   ├── .env.example
 │   └── package.json
-│
-└── README.md
+└── server/
+    ├── database/
+    │   └── migrations/
+    ├── src/
+    │   ├── config/
+    │   ├── controllers/
+    │   ├── middleware/
+    │   ├── routes/
+    │   ├── services/
+    │   ├── utils/
+    │   ├── app.js
+    │   └── server.js
+    ├── .env.example
+    └── package.json
 ```
 
----
+The structure is representative; feature-specific files are added as development progresses. The root `.gitignore` should exclude `node_modules`, local `.env` files, build output, and logs while allowing `.env.example` to be committed.
 
-## ⚙️ Getting Started
+## Getting started
 
 ### Prerequisites
 
-* Node.js
-* npm
-* MySQL
-* Git
+- Node.js and npm
+- MySQL Server
+- A Cloudinary account for profile image storage
 
-### Clone the Repository
+### 1. Clone the repository
 
 ```bash
-git clone <repository-url>
-cd Connectly
+git clone <REPOSITORY_URL>
+cd connectly
 ```
 
-### Install Dependencies
+### 2. Install dependencies
+
+In one terminal:
 
 ```bash
 cd server
 npm install
 ```
 
-### Environment Variables
-
-Create a `.env` file in the `server` directory.
-
-```env
-PORT=5000
-
-DB_HOST=localhost
-DB_PORT=3306
-DB_USER=root
-DB_PASSWORD=your_mysql_password
-DB_NAME=connectly_db
-
-JWT_SECRET=your_jwt_secret
-JWT_EXPIRES_IN=7d
-```
-
-The `.env` file contains local secrets and should **not** be committed to GitHub.
-
-Use `.env.example` as the configuration template.
-
-### Run the Server
+In another terminal, from the repository root:
 
 ```bash
+cd client
+npm install
+```
+
+### 3. Configure the backend
+
+From `server/`, copy the environment template:
+
+```bash
+cp .env.example .env
+```
+
+Set the values in `server/.env` for your local MySQL instance, JWT signing secret, frontend origin, and Cloudinary account. Do not commit this file.
+
+### 4. Configure MySQL
+
+Create the database if it does not already exist:
+
+```sql
+CREATE DATABASE connectly_db;
+```
+
+Apply the SQL schema or migration files in the repository, then verify that the required tables exist:
+
+```sql
+USE connectly_db;
+SHOW TABLES;
+```
+
+### 5. Configure the frontend
+
+For the Vite client, create `client/.env.local`:
+
+```env
+VITE_API_BASE_URL=http://localhost:5000/api/v1
+```
+
+Restart the frontend development server after changing environment variables.
+
+### 6. Run the applications
+
+Backend terminal:
+
+```bash
+cd server
 npm run dev
 ```
 
----
-
-## 🧪 Testing
-
-The authentication system is tested against both successful and failure scenarios.
-
-### Registration
-
-* [ ] Valid registration
-* [ ] Missing required fields
-* [ ] Invalid input
-* [ ] Duplicate email
-* [ ] Duplicate username
-* [ ] Password hashing
-* [ ] Successful database insertion
-
-### Login
-
-* [ ] Valid credentials
-* [ ] Incorrect password
-* [ ] Non-existent user
-* [ ] Missing credentials
-* [ ] JWT generation
-
-### Protected Routes
-
-* [ ] Request without JWT
-* [ ] Malformed authorization header
-* [ ] Invalid JWT
-* [ ] Expired JWT
-* [ ] Valid JWT
-* [ ] Correct authenticated user identification
-
----
-
-## 🌿 Git Workflow
-
-Authentication development is maintained on a dedicated feature branch:
-
-```text
-main
-  │
-  └── feature/authentication
-```
-
-Typical workflow:
+Frontend terminal:
 
 ```bash
-git checkout -b feature/authentication
-
-git add .
-git commit -m "feat: add user registration"
-
-git push -u origin feature/authentication
+cd client
+npm run dev
 ```
 
-Authentication functionality is developed and tested on the feature branch before being merged into `main` through a Pull Request.
+Use the frontend URL printed by Vite and make sure it matches `CLIENT_URL` in the backend environment.
 
-Example commit history:
+## Environment variables
 
-```text
-feat: add user registration
-feat: add login with JWT
-feat: add JWT authentication middleware
-feat: add authenticated user endpoint
-```
+### Backend (`server/.env`)
 
----
+| Variable | Description |
+|---|---|
+| `PORT` | Express server port (for example, `5000`) |
+| `NODE_ENV` | Runtime environment (`development` or `production`) |
+| `CLIENT_URL` | Exact frontend origin allowed by CORS |
+| `DB_HOST` | MySQL host |
+| `DB_PORT` | MySQL port |
+| `DB_USER` | MySQL username |
+| `DB_PASSWORD` | MySQL password |
+| `DB_NAME` | Database name, typically `connectly_db` |
+| `JWT_SECRET` | Secret used to sign and verify JWTs |
+| `JWT_EXPIRES_IN` | JWT lifetime; keep it aligned with the cookie lifetime |
+| `CLOUDINARY_CLOUD_NAME` | Cloudinary cloud name |
+| `CLOUDINARY_API_KEY` | Cloudinary API key |
+| `CLOUDINARY_API_SECRET` | Cloudinary API secret; backend only |
 
-## 📌 Phase 4 Completion Criteria
+### Frontend (`client/.env.local`)
 
-Phase 4 is complete when the complete authentication flow has been implemented and verified:
+| Variable | Description |
+|---|---|
+| `VITE_API_BASE_URL` | Base URL of the versioned backend API |
 
-```text
-Registration
-     ↓
-Password Hashing
-     ↓
-MySQL Storage
-     ↓
-Login
-     ↓
-Password Verification
-     ↓
-JWT Generation
-     ↓
-JWT Verification
-     ↓
-Authentication Middleware
-     ↓
-Protected Route
-     ↓
-Authenticated User
-```
+Never put database credentials, `JWT_SECRET`, or the Cloudinary API secret in frontend environment variables. Only placeholder values belong in `.env.example`.
 
-All major valid and invalid authentication scenarios should pass before proceeding to the next development phase.
+## Development status
 
----
+Development is organized into feature phases:
 
-## 🗺️ Roadmap
+| Phase | Area | Status |
+|---|---|---|
+| 1 | Project setup | Completed |
+| 2 | Database design | Initial schema designed |
+| 3 | Backend foundation | Completed |
+| 4 | Authentication | Implemented using JWT HttpOnly cookies |
+| 5 | User profiles | Current development phase |
+| 6 onward | Posts, engagement, follows, feed, search, notifications, and saved posts | Planned |
 
-Connectly is being developed incrementally.
-
-**Completed**
-
-* [x] Project planning
-* [x] Database design
-* [x] Backend foundation
-
-**Current**
-
-* [ ] Authentication
-
-**Upcoming**
-
-* [ ] Further application functionality
-
----
-
-## 📄 License
-
-This project is currently being developed for learning and portfolio purposes.
+Update this section as features are completed and tested. The source code and migrations are the definitive record of what is currently implemented.

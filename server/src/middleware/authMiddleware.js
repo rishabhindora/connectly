@@ -6,13 +6,11 @@ const authMiddleware = (req, res, next) => {
     const token = req.cookies?.[AUTH_COOKIE_NAME];
 
     if (!token) {
-      console.log(token)
       return res.status(401).json({
         success: false,
         message: "Authentication required"
       });
     }
-
     const decoded = verifyToken(token);
 
     req.user = {
